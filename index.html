@@ -102,7 +102,45 @@ $("addBtn").onclick=()=>openForm();$("cancelBtn").onclick=()=>$("modalBack").cla
 $("recordForm").onsubmit=async e=>{e.preventDefault();const data={};new FormData(e.target).forEach((v,k)=>data[k]=v);data.updatedAt=firebase.firestore.FieldValue.serverTimestamp();try{if(editId)await db.collection(activeModule.id).doc(editId).update(data);else{data.createdAt=firebase.firestore.FieldValue.serverTimestamp();await db.collection(activeModule.id).add(data)}$("modalBack").classList.add("hidden");setNotice("তথ্য সফলভাবে সংরক্ষিত হয়েছে।")}catch(err){alert("সংরক্ষণ করা যায়নি: "+err.message)}};
 $("loginForm").onsubmit=async e=>{e.preventDefault();$("loginBtn").disabled=true;showError("loginError","");try{await auth.signInWithEmailAndPassword($("email").value.trim(),$("password").value)}catch(err){showError("loginError",err.message)}finally{$("loginBtn").disabled=false}};
 $("logoutBtn").onclick=()=>auth.signOut();$("themeBtn").onclick=()=>{const dark=document.documentElement.dataset.theme!=="dark";document.documentElement.dataset.theme=dark?"dark":"light";localStorage.setItem("ae-theme",dark?"dark":"light")};
+
 if(localStorage.getItem("ae-theme")==="dark")document.documentElement.dataset.theme="dark";
-auth.onAuthStateChanged(async user=>{stopListeners();if(!user){$("loginScreen").classList.remove("hidden");$("appScreen").classList.add("hidden");return}try{const profile=await db.collection("users").doc(user.uid).get();if(!profile.exists||profile.data().role!=="admin"||profile.data().active!==true){await auth.signOut();showError("loginError","এই অ্যাকাউন্টে Admin অনুমতি নেই।");return}$("loginScreen").classList.add("hidden");$("appScreen").classList.remove("hidden");$("userLabel").textContent=user.email||"Admin";drawNav();dashboard();setNotice("Firebase সংযুক্ত। Admin হিসেবে লগইন করা হয়েছে।")}catch(e){await auth.signOut();showError("loginError","প্রোফাইল যাচাই করা যায়নি: "+e.message)}});
-</script>
+
+auth.onAuthStateChanged(async user=>{
+  stopListeners();
+
+  if(!user){
+    $("loginScreen").classList.remove("hidden");
+    $("appScreen").classList.add("hidden");
+    return;
+  }
+
+  try{
+    const profile=await db.collection("users").doc(user.uid).get();
+    const data=profile.exists?profile.data():{};
+
+    if(!profile.exists||data.role!=="admin"||data.active!==true){
+      const reason=!profile.exists
+        ?"Admin Document পাওয়া যায়নি"
+        :"role = "+JSON.stringify(data.role)+
+         ", active = "+JSON.stringify(data.active)+
+         ", type = "+typeof data.active;
+
+      await auth.signOut();
+      showError("loginError","Permission Check: "+reason);
+      return;
+    }
+
+    $("loginScreen").classList.add("hidden");
+    $("appScreen").classList.remove("hidden");
+    $("userLabel").textContent=user.email||"Admin";
+    drawNav();
+    dashboard();
+    setNotice("Firebase সংযুক্ত। Admin হিসেবে লগইন করা হয়েছে।");
+
+  }catch(e){
+    await auth.signOut();
+    showError("loginError","প্রোফাইল যাচাই করা যায়নি: "+e.message);
+  }
+});
+ </script>
 </body></html>

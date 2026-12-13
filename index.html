@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>অগ্রণী এডুকেশন | Management System</title>
+<link rel="manifest" href="manifest.json"><meta name="theme-color" content="#25205c"><link rel="apple-touch-icon" href="icon-192.png"><title>অগ্রণী এডুকেশন | Management System</title>
 <style>
 :root{--primary:#25205c;--accent:#e98219;--bg:#f4f6fb;--card:#fff;--text:#20243a;--muted:#687087;--line:#e4e7ef;--danger:#c0392b;--shadow:0 8px 28px rgba(26,32,70,.08)}
 [data-theme="dark"]{--bg:#111522;--card:#1b2233;--text:#edf0fa;--muted:#aab2c5;--line:#30394d;--shadow:0 8px 28px rgba(0,0,0,.22)}
@@ -74,6 +74,7 @@ const firebaseConfig = {
 };
 firebase.initializeApp(firebaseConfig);
 const auth=firebase.auth(), db=firebase.firestore();
+try{db.enablePersistence({synchronizeTabs:true}).catch(()=>{})}catch(e){}
 const SV=["উপস্থিত","অনুপস্থিত","ছুটি"],PM=["ক্যাশ","বিকাশ","নগদ","ব্যাংক"],VS=["নতুন","ফলো-আপ","আগ্রহী নন","ভর্তি হয়েছে"],NUM=["amount","fee","total"],C={};
 const $=id=>document.getElementById(id),esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])),num=v=>Number(v)||0;
 const isRef=f=>(f[2]+"").startsWith("ref:"),isSel=f=>Array.isArray(f[2]);
@@ -131,14 +132,15 @@ async function deleteRecord(id){
  try{for(const m of M)for(const f of m.f)if(f[2]==="ref:"+mod.id&&!(await db.collection(m.id).where(f[0],"==",id).limit(1).get()).empty)uses.push(m.name)}catch(e){}
  if(uses.length)return alert("মোছা যাবে না, এটি ব্যবহার হচ্ছে: "+[...new Set(uses)].join(", "));
  if(!confirm("এই তথ্যটি মুছে ফেলবেন?"))return;
- try{await db.collection(mod.id).doc(id).delete();note("তথ্য মুছে ফেলা হয়েছে।")}catch(e){alert("মুছতে সমস্যা হয়েছে।")}}
+ db.collection(mod.id).doc(id).delete().catch(()=>alert("মুছতে সমস্যা হয়েছে।"));note("তথ্য মুছে ফেলা হয়েছে।")}
 $("addBtn").onclick=()=>openForm();$("cancelBtn").onclick=()=>hide("modalBack",true);$("searchBox").oninput=render;$("refreshBtn").onclick=()=>mod&&openModule(mod.id);
 $("recordForm").onsubmit=async e=>{
  e.preventDefault();const d={};new FormData(e.target).forEach((v,k)=>d[k]=NUM.includes(k)?num(v):String(v).trim());
  if(!d[mod.f[0][0]])return alert(mod.f[0][1]+" দিন");
- d.updatedAt=firebase.firestore.FieldValue.serverTimestamp();$("saveBtn").disabled=true;
- try{if(editId)await db.collection(mod.id).doc(editId).update(d);else{d.createdAt=firebase.firestore.FieldValue.serverTimestamp();await db.collection(mod.id).add(d)}
-  hide("modalBack",true);note("তথ্য সংরক্ষিত হয়েছে।")}catch(err){alert("সংরক্ষণ করা যায়নি।")}finally{$("saveBtn").disabled=false}};
+ d.updatedAt=firebase.firestore.FieldValue.serverTimestamp();
+ if(!editId)d.createdAt=d.updatedAt;
+ (editId?db.collection(mod.id).doc(editId).update(d):db.collection(mod.id).add(d)).catch(()=>alert("সংরক্ষণ করা যায়নি।"));
+ hide("modalBack",true);note(navigator.onLine?"তথ্য সংরক্ষিত হয়েছে।":"অফলাইনে সেভ হয়েছে, নেট এলে নিজে থেকে সিঙ্ক হবে।")};
 const COURSES={I:"IELTS",J:"Japanese",K:"Korean",G:"German",S:"Spoken",F:"JFT",M:"JLPT Mock Test",A:"Academic"};
 const SEED=`আনিকা+লিপি(সাব্বির)|I|01680017298|বেপারিপাড়া|ফ্রি ক্লাস করে গেছে-০৩.১১.২৬; চিন্তা ভাবনা করে জানাবে পরে
 রিফাত (N.V)|I|01997836557|মাধবদী|HSC-26:GPA:2...; NR
@@ -207,8 +209,12 @@ auth.onAuthStateChanged(async user=>{
  if(!user){hide("loginScreen",false);hide("appScreen",true);return}
  try{
   const p=await db.collection("users").doc(user.uid).get(),d=p.exists?p.data():{};
-  if(!p.exists||d.role!=="admin"||d.active!==true){await auth.signOut();$("loginError").textContent="এই অ্যাকাউন্টের অনুমতি নেই। Admin-এর সাথে যোগাযোগ করুন।";console.warn("permission",p.exists,d.role,d.active);return}
-  hide("loginScreen",true);hide("appScreen",false);$("userLabel").textContent=user.email||"Admin";drawNav();dashboard();note("Admin হিসেবে লগইন করা হয়েছে।")
- }catch(e){await auth.signOut();$("loginError").textContent="প্রোফাইল যাচাই করা যায়নি।"}});
+  if(!p.exists||d.role!=="admin"||d.active!==true){localStorage.removeItem("ae-ok-"+user.uid);await auth.signOut();$("loginError").textContent="এই অ্যাকাউন্টের অনুমতি নেই। Admin-এর সাথে যোগাযোগ করুন।";console.warn("permission",p.exists,d.role,d.active);return}
+  localStorage.setItem("ae-ok-"+user.uid,"1");enter(user)
+ }catch(e){if(localStorage.getItem("ae-ok-"+user.uid)==="1")enter(user);else{await auth.signOut();$("loginError").textContent="প্রোফাইল যাচাই করা যায়নি। ইন্টারনেট দেখুন।"}}});
+function enter(user){hide("loginScreen",true);hide("appScreen",false);$("userLabel").textContent=user.email||"Admin";drawNav();dashboard();note(navigator.onLine?"Admin হিসেবে লগইন করা হয়েছে।":"অফলাইন মোড: ফোনে সেভ হওয়া ডেটা দেখাচ্ছে।")}
+addEventListener("offline",()=>note("অফলাইন: নতুন তথ্য ফোনে সেভ হবে, নেট এলে নিজে থেকে সিঙ্ক হবে।"));
+addEventListener("online",()=>note("ইন্টারনেট ফিরেছে, সিঙ্ক হচ্ছে।"));
+if("serviceWorker"in navigator)addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{}));
 </script>
 </body></html>
